@@ -5,7 +5,7 @@ import modelo.Prestamo;
 import modelo.ResumenBiblioteca;
 import modelo.Usuario;
 import util.SesionActual;
-
+import servicios.AuditoriaService;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -55,9 +55,6 @@ import java.util.logging.Logger;
 import java.util.logging.Level;
 import java.util.regex.Pattern;
 
-/**
- * Ventana principal con navegacion por rol y resumen de circulacion.
- */
 public class PanelPrincipal extends JFrame {
     private static final long serialVersionUID = 1L;
     private static final Logger LOGGER = Logger.getLogger(PanelPrincipal.class.getName());
@@ -135,11 +132,19 @@ public class PanelPrincipal extends JFrame {
         addNavigation(sidebar, navigation);
 
         NavItem initialPage = navigation.get(0);
-        JComponent page = initialPage.pageFactory().get();
-        page.setName(initialPage.id());
+        JComponent page = buildPage(initialPage);
         pages.add(page, initialPage.id());
         setSelectedNavigation(initialPage.id());
         updateTopbar(initialPage.label());
+    }
+
+    private JComponent buildPage(NavItem item) {
+        JComponent page = item.pageFactory().get();
+        page.setName(item.id());
+        if (!PAGE_DASHBOARD.equals(item.id())) {
+            UITheme.aplicarTema(page);
+        }
+        return page;
     }
 
     private JPanel createSidebar() {
@@ -218,9 +223,47 @@ public class PanelPrincipal extends JFrame {
         accountLabel = new JLabel();
         accountLabel.setForeground(UITheme.INK);
         accountLabel.setFont(UITheme.SMALL);
-        topbar.add(accountLabel, BorderLayout.EAST);
+
+        JPanel accountArea = new JPanel(new GridBagLayout());
+        accountArea.setOpaque(false);
+        GridBagConstraints accountConstraints = new GridBagConstraints();
+        accountConstraints.insets = new Insets(0, 0, 0, 18);
+        accountArea.add(accountLabel, accountConstraints);
+        accountConstraints.gridx = 1;
+        accountConstraints.insets = new Insets(0, 0, 0, 0);
+        accountArea.add(createLogoutButton(), accountConstraints);
+        topbar.add(accountArea, BorderLayout.EAST);
+
         updateAccountLabel();
         return topbar;
+    }
+
+    private JButton createLogoutButton() {
+        JButton button = new JButton("Cerrar sesión");
+        button.setFont(UITheme.SMALL.deriveFont(Font.BOLD));
+        button.setForeground(UITheme.OVERDUE_TEXT);
+        button.setBackground(UITheme.SURFACE);
+        button.setFocusPainted(false);
+        button.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+        button.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(UITheme.ERROR_BORDER),
+            BorderFactory.createEmptyBorder(7, 14, 7, 14)
+        ));
+        button.getAccessibleContext().setAccessibleName("Cerrar sesión");
+        button.addActionListener(event -> logout());
+        return button;
+    }
+
+    private void logout() {
+        int answer = javax.swing.JOptionPane.showConfirmDialog(
+            this, "¿Desea cerrar sesión?", "Cerrar sesión", javax.swing.JOptionPane.YES_NO_OPTION
+        );
+        if (answer == javax.swing.JOptionPane.YES_OPTION) {
+            AuditoriaService.registrar("CIERRE DE SESIÓN", SesionActual.getUsuario().getUsuario());
+            SesionActual.cerrarSesion();
+            new LoginForm().setVisible(true);
+            dispose();
+        }
     }
 
     private List<NavItem> createNavigation() {
@@ -267,8 +310,7 @@ public class PanelPrincipal extends JFrame {
             }
         }
         if (!pageExists) {
-            JComponent page = item.pageFactory().get();
-            page.setName(item.id());
+            JComponent page = buildPage(item);
             pages.add(page, item.id());
         }
 
@@ -293,7 +335,7 @@ public class PanelPrincipal extends JFrame {
 
     private void updateAccountLabel() {
         Usuario user = SesionActual.getUsuario();
-        String username = user == null ? "Biblioteca" : user.getUsuario();
+        String username = user == null ? "Biblioteca" : user.getNombreMostrar();
         String role = user == null || user.getRol() == null ? "" : user.getRol().getNombre();
         accountLabel.setText(role.isBlank() ? username : username + "  |  " + role);
     }

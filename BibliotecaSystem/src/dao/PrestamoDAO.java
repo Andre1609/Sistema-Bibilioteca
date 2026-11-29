@@ -3,199 +3,46 @@ package dao;
 import conexion.ConexionBD;
 import modelo.Prestamo;
 
-import java.sql.*;
+import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.ArrayList;
 
-/**
- * DAO para operaciones de Prestamo en la base de datos.
- */
 public class PrestamoDAO {
 
-    /**
-     * Registra un nuevo préstamo en la base de datos.
-     * Retorna el id generado para luego insertar el detalle.
-     */
-    public int registrarPrestamo(Prestamo prestamo) {
-        String sql = "INSERT INTO prestamos (fecha_prestamo, fecha_vencimiento, " +
-                     "estado, id_usuario, id_estudiante) VALUES (?,?,?,?,?) RETURNING id_prestamo";
-        try (Connection cn = ConexionBD.getConexion()) {
-            PreparedStatement ps = cn.prepareStatement(sql);
-            ps.setDate(1, prestamo.getFechaPrestamo());
-            ps.setDate(2, prestamo.getFechaVencimiento());
-            ps.setString(3, "ACTIVO");
-            ps.setInt(4, prestamo.getIdUsuario());
-            ps.setInt(5, prestamo.getIdEstudiante());
-            ResultSet rs = ps.executeQuery();
-            if (rs.next()) return rs.getInt("id_prestamo");
-        } catch (Exception e) {
-            System.out.println("Error al registrar préstamo: " + e.getMessage());
-        }
-        return -1;
-    }
+    private static final String SELECT_LISTADO =
+        "SELECT p.id_prestamo, p.fecha_prestamo, p.fecha_vencimiento, p.estado, " +
+        "p.id_usuario, p.id_estudiante, " +
+        "e.nombres || ' ' || e.apellidos AS nombre_estudiante, " +
+        "e.codigo AS codigo_estudiante " +
+        "FROM prestamos p " +
+        "JOIN estudiantes e ON p.id_estudiante = e.id_estudiante ";
 
-    /**
-     * Registra el detalle del préstamo (libro asociado).
-     */
-    public boolean registrarDetalle(int idPrestamo, int idLibro, int cantidad) {
-        String sql = "INSERT INTO detalle_prestamo (id_prestamo, id_libro, cantidad) VALUES (?,?,?)";
-        try (Connection cn = ConexionBD.getConexion()) {
-            PreparedStatement ps = cn.prepareStatement(sql);
-            ps.setInt(1, idPrestamo);
-            ps.setInt(2, idLibro);
-            ps.setInt(3, cantidad);
-            return ps.executeUpdate() > 0;
-        } catch (Exception e) {
-            System.out.println("Error al registrar detalle: " + e.getMessage());
-            return false;
-        }
-    }
-
-    /**
-     * Reduce el stock disponible del libro al registrar un préstamo.
-     */
-    public boolean reducirStock(int idLibro, int cantidad) {
-        String sql = "UPDATE libros SET stock_disponible = stock_disponible - ? " +
-                     "WHERE id_libro = ? AND stock_disponible >= ?";
-        try (Connection cn = ConexionBD.getConexion()) {
-            PreparedStatement ps = cn.prepareStatement(sql);
-            ps.setInt(1, cantidad);
-            ps.setInt(2, idLibro);
-            ps.setInt(3, cantidad);
-            return ps.executeUpdate() > 0;
-        } catch (Exception e) {
-            System.out.println("Error al reducir stock: " + e.getMessage());
-            return false;
-        }
-    }
-
-    /**
-     * Aumenta el stock disponible del libro al registrar una devolución.
-     */
-    public boolean aumentarStock(int idLibro, int cantidad) {
-        String sql = "UPDATE libros SET stock_disponible = stock_disponible + ? WHERE id_libro = ?";
-        try (Connection cn = ConexionBD.getConexion()) {
-            PreparedStatement ps = cn.prepareStatement(sql);
-            ps.setInt(1, cantidad);
-            ps.setInt(2, idLibro);
-            return ps.executeUpdate() > 0;
-        } catch (Exception e) {
-            System.out.println("Error al aumentar stock: " + e.getMessage());
-            return false;
-        }
-    }
-
-    /**
-     * Lista todos los préstamos activos con datos del estudiante.
-     */
     public ArrayList<Prestamo> listarPrestamosActivos() {
-        ArrayList<Prestamo> lista = new ArrayList<>();
-        String sql = "SELECT p.id_prestamo, p.fecha_prestamo, p.fecha_vencimiento, " +
-                     "p.estado, p.id_usuario, p.id_estudiante, " +
-                     "e.nombres || ' ' || e.apellidos AS nombre_estudiante, " +
-                     "e.codigo AS codigo_estudiante " +
-                     "FROM prestamos p " +
-                     "JOIN estudiantes e ON p.id_estudiante = e.id_estudiante " +
-                     "WHERE p.estado = 'ACTIVO' ORDER BY p.fecha_prestamo DESC";
-        try (Connection cn = ConexionBD.getConexion()) {
-            PreparedStatement ps = cn.prepareStatement(sql);
-            ResultSet rs = ps.executeQuery();
-            while (rs.next()) {
-                lista.add(new Prestamo(
-                    rs.getInt("id_prestamo"),
-                    rs.getDate("fecha_prestamo"),
-                    rs.getDate("fecha_vencimiento"),
-                    rs.getString("estado"),
-                    rs.getInt("id_usuario"),
-                    rs.getInt("id_estudiante"),
-                    rs.getString("nombre_estudiante"),
-                    rs.getString("codigo_estudiante")
-                ));
-            }
-        } catch (Exception e) {
-            System.out.println("Error al listar préstamos: " + e.getMessage());
-        }
-        return lista;
-    }
-
-    /**
-     * Lista todo el historial de préstamos.
-     */
-    public ArrayList<Prestamo> listarHistorial() {
-        ArrayList<Prestamo> lista = new ArrayList<>();
-        String sql = "SELECT p.id_prestamo, p.fecha_prestamo, p.fecha_vencimiento, " +
-                     "p.estado, p.id_usuario, p.id_estudiante, " +
-                     "e.nombres || ' ' || e.apellidos AS nombre_estudiante, " +
-                     "e.codigo AS codigo_estudiante " +
-                     "FROM prestamos p " +
-                     "JOIN estudiantes e ON p.id_estudiante = e.id_estudiante " +
-                     "ORDER BY p.fecha_prestamo DESC";
-        try (Connection cn = ConexionBD.getConexion()) {
-            PreparedStatement ps = cn.prepareStatement(sql);
-            ResultSet rs = ps.executeQuery();
-            while (rs.next()) {
-                lista.add(new Prestamo(
-                    rs.getInt("id_prestamo"),
-                    rs.getDate("fecha_prestamo"),
-                    rs.getDate("fecha_vencimiento"),
-                    rs.getString("estado"),
-                    rs.getInt("id_usuario"),
-                    rs.getInt("id_estudiante"),
-                    rs.getString("nombre_estudiante"),
-                    rs.getString("codigo_estudiante")
-                ));
-            }
-        } catch (Exception e) {
-            System.out.println("Error al listar historial: " + e.getMessage());
-        }
-        return lista;
-    }
-
-    /**
-     * Cambia el estado del préstamo a DEVUELTO.
-     */
-    public boolean registrarDevolucion(int idPrestamo) {
-        String sql = "UPDATE prestamos SET estado = 'DEVUELTO' WHERE id_prestamo = ?";
-        try (Connection cn = ConexionBD.getConexion()) {
-            PreparedStatement ps = cn.prepareStatement(sql);
-            ps.setInt(1, idPrestamo);
-            return ps.executeUpdate() > 0;
-        } catch (Exception e) {
-            System.out.println("Error al registrar devolución: " + e.getMessage());
-            return false;
+        String sql = SELECT_LISTADO +
+                     "WHERE p.estado = 'ACTIVO' ORDER BY p.fecha_vencimiento ASC, p.id_prestamo";
+        try {
+            return listar(sql);
+        } catch (SQLException e) {
+            System.out.println("Error al listar préstamos activos: " + e.getMessage());
+            return new ArrayList<>();
         }
     }
 
-    /**
-     * Obtiene el id del libro asociado a un préstamo.
-     */
-    public int obtenerIdLibroDePrestamo(int idPrestamo) {
-        String sql = "SELECT id_libro FROM detalle_prestamo WHERE id_prestamo = ?";
-        try (Connection cn = ConexionBD.getConexion()) {
-            PreparedStatement ps = cn.prepareStatement(sql);
-            ps.setInt(1, idPrestamo);
-            ResultSet rs = ps.executeQuery();
-            if (rs.next()) return rs.getInt("id_libro");
-        } catch (Exception e) {
-            System.out.println("Error al obtener libro del préstamo: " + e.getMessage());
-        }
-        return -1;
-    }
-    /**
-     * Lista los préstamos vencidos (fecha vencimiento menor a hoy y estado ACTIVO).
-     */
-    public ArrayList<Prestamo> listarPrestamosVencidos() {
-        ArrayList<Prestamo> lista = new ArrayList<>();
-        String sql = "SELECT p.id_prestamo, p.fecha_prestamo, p.fecha_vencimiento, " +
-                     "p.estado, p.id_usuario, p.id_estudiante, " +
-                     "e.nombres || ' ' || e.apellidos AS nombre_estudiante, " +
-                     "e.codigo AS codigo_estudiante " +
-                     "FROM prestamos p " +
-                     "JOIN estudiantes e ON p.id_estudiante = e.id_estudiante " +
+    public ArrayList<Prestamo> listarPrestamosVencidos() throws SQLException {
+        String sql = SELECT_LISTADO +
                      "WHERE p.estado = 'ACTIVO' AND p.fecha_vencimiento < CURRENT_DATE " +
-                     "ORDER BY p.fecha_vencimiento ASC";
-        try (Connection cn = ConexionBD.getConexion()) {
-            PreparedStatement ps = cn.prepareStatement(sql);
-            ResultSet rs = ps.executeQuery();
+                     "ORDER BY p.fecha_vencimiento ASC, p.id_prestamo";
+        return listar(sql);
+    }
+
+    private ArrayList<Prestamo> listar(String sql) throws SQLException {
+        ArrayList<Prestamo> lista = new ArrayList<>();
+        try (Connection cn = ConexionBD.getConexion();
+             PreparedStatement ps = cn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
             while (rs.next()) {
                 lista.add(new Prestamo(
                     rs.getInt("id_prestamo"),
@@ -208,9 +55,131 @@ public class PrestamoDAO {
                     rs.getString("codigo_estudiante")
                 ));
             }
-        } catch (Exception e) {
-            System.out.println("Error al listar vencidos: " + e.getMessage());
         }
         return lista;
+    }
+
+    public int registrarPrestamoCompleto(Prestamo prestamo, int idLibro) throws SQLException {
+        String reducir = "UPDATE libros SET stock_disponible = stock_disponible - 1 " +
+                         "WHERE id_libro = ? AND estado = TRUE AND stock_disponible > 0";
+        String insertarPrestamo = "INSERT INTO prestamos (fecha_prestamo, fecha_vencimiento, " +
+                                  "estado, id_usuario, id_estudiante) " +
+                                  "VALUES (?, ?, 'ACTIVO', ?, ?) RETURNING id_prestamo";
+        String insertarDetalle = "INSERT INTO detalle_prestamo (id_prestamo, id_libro, cantidad) " +
+                                 "VALUES (?, ?, 1)";
+        try (Connection cn = ConexionBD.getConexion()) {
+            cn.setAutoCommit(false);
+            try {
+                try (PreparedStatement ps = cn.prepareStatement(reducir)) {
+                    ps.setInt(1, idLibro);
+                    if (ps.executeUpdate() == 0) {
+                        cn.rollback();
+                        return -1;
+                    }
+                }
+                int idPrestamo;
+                try (PreparedStatement ps = cn.prepareStatement(insertarPrestamo)) {
+                    ps.setDate(1, prestamo.getFechaPrestamo());
+                    ps.setDate(2, prestamo.getFechaVencimiento());
+                    ps.setInt(3, prestamo.getIdUsuario());
+                    ps.setInt(4, prestamo.getIdEstudiante());
+                    try (ResultSet rs = ps.executeQuery()) {
+                        rs.next();
+                        idPrestamo = rs.getInt(1);
+                    }
+                }
+                try (PreparedStatement ps = cn.prepareStatement(insertarDetalle)) {
+                    ps.setInt(1, idPrestamo);
+                    ps.setInt(2, idLibro);
+                    ps.executeUpdate();
+                }
+                cn.commit();
+                return idPrestamo;
+            } catch (SQLException e) {
+                cn.rollback();
+                throw e;
+            }
+        }
+    }
+
+    public boolean registrarDevolucionCompleta(int idPrestamo, BigDecimal tarifaDiaria) throws SQLException {
+        String marcar = "UPDATE prestamos SET estado = 'DEVUELTO' " +
+                        "WHERE id_prestamo = ? AND estado = 'ACTIVO'";
+        String reponer = "UPDATE libros l SET stock_disponible = " +
+                         "LEAST(l.stock_total, l.stock_disponible + dp.cantidad) " +
+                         "FROM detalle_prestamo dp " +
+                         "WHERE dp.id_prestamo = ? AND dp.id_libro = l.id_libro";
+        String multar =
+            "INSERT INTO multas (id_prestamo, monto, motivo, pagada, dias_cubiertos, fecha_generacion) " +
+            "SELECT p.id_prestamo, d.pendientes * CAST(? AS NUMERIC), " +
+            "'Devolución tardía - ' || d.pendientes || ' día(s) de retraso', " +
+            "FALSE, d.pendientes, CURRENT_DATE " +
+            "FROM prestamos p " +
+            "CROSS JOIN LATERAL (SELECT (CURRENT_DATE - p.fecha_vencimiento) - " +
+            "COALESCE((SELECT SUM(m.dias_cubiertos) FROM multas m WHERE m.id_prestamo = p.id_prestamo), 0) " +
+            "AS pendientes) d " +
+            "WHERE p.id_prestamo = ? AND d.pendientes > 0";
+        try (Connection cn = ConexionBD.getConexion()) {
+            cn.setAutoCommit(false);
+            try {
+                try (PreparedStatement ps = cn.prepareStatement(marcar)) {
+                    ps.setInt(1, idPrestamo);
+                    if (ps.executeUpdate() == 0) {
+                        cn.rollback();
+                        return false;
+                    }
+                }
+                try (PreparedStatement ps = cn.prepareStatement(reponer)) {
+                    ps.setInt(1, idPrestamo);
+                    ps.executeUpdate();
+                }
+                try (PreparedStatement ps = cn.prepareStatement(multar)) {
+                    ps.setBigDecimal(1, tarifaDiaria);
+                    ps.setInt(2, idPrestamo);
+                    ps.executeUpdate();
+                }
+                cn.commit();
+                return true;
+            } catch (SQLException e) {
+                cn.rollback();
+                throw e;
+            }
+        }
+    }
+
+    public int contarPrestamosActivos(int idEstudiante) throws SQLException {
+        String sql = "SELECT COUNT(*) FROM prestamos WHERE id_estudiante = ? AND estado = 'ACTIVO'";
+        try (Connection cn = ConexionBD.getConexion();
+             PreparedStatement ps = cn.prepareStatement(sql)) {
+            ps.setInt(1, idEstudiante);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getInt(1) : 0;
+            }
+        }
+    }
+
+    public int contarPrestamosVencidos(int idEstudiante) throws SQLException {
+        String sql = "SELECT COUNT(*) FROM prestamos WHERE id_estudiante = ? " +
+                     "AND estado = 'ACTIVO' AND fecha_vencimiento < CURRENT_DATE";
+        try (Connection cn = ConexionBD.getConexion();
+             PreparedStatement ps = cn.prepareStatement(sql)) {
+            ps.setInt(1, idEstudiante);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getInt(1) : 0;
+            }
+        }
+    }
+
+    public int contarPrestamosActivosDeLibro(int idLibro) throws SQLException {
+        String sql = "SELECT COUNT(*) FROM prestamos p " +
+                     "JOIN detalle_prestamo dp ON p.id_prestamo = dp.id_prestamo " +
+                     "WHERE dp.id_libro = ? AND p.estado = 'ACTIVO'";
+        try (Connection cn = ConexionBD.getConexion();
+             PreparedStatement ps = cn.prepareStatement(sql)) {
+            ps.setInt(1, idLibro);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getInt(1) : 0;
+            }
+        }
     }
 }

@@ -1,8 +1,5 @@
 package modelo;
 
-/**
- * Modelo que representa una categoría de libro.
- */
 public class Categoria {
     private int idCategoria;
     private String nombre;
@@ -17,9 +14,6 @@ public class Categoria {
     public void setIdCategoria(int idCategoria) { this.idCategoria = idCategoria; }
     public void setNombre(String nombre) { this.nombre = nombre; }
 
-    /**
-     * Muestra el nombre en el JComboBox.
-     */
     @Override
     public String toString() {
         return nombre;

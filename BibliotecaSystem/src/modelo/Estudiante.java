@@ -1,7 +1,5 @@
 package modelo;
-/**
- * Modelo que representa un estudiante del sistema.
- */
+
 public class Estudiante {
     private int idEstudiante;
     private String codigo;

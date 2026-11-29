@@ -6,14 +6,8 @@ import modelo.Estudiante;
 import java.sql.*;
 import java.util.ArrayList;
 
-/**
- * DAO para operaciones CRUD de Estudiante en la base de datos.
- */
 public class EstudianteDAO {
 
-    /**
-     * Obtiene todos los estudiantes activos de la base de datos.
-     */
     public ArrayList<Estudiante> listarEstudiantes() {
         ArrayList<Estudiante> lista = new ArrayList<>();
         String sql = "SELECT id_estudiante, codigo, nombres, apellidos, " +
@@ -40,9 +34,6 @@ public class EstudianteDAO {
         return lista;
     }
 
-    /**
-     * Registra un nuevo estudiante en la base de datos.
-     */
     public boolean registrarEstudiante(Estudiante e) {
         String sql = "INSERT INTO estudiantes (codigo, nombres, apellidos, " +
                      "carrera, correo, telefono, estado) VALUES (?,?,?,?,?,?,TRUE)";
@@ -61,9 +52,6 @@ public class EstudianteDAO {
         }
     }
 
-    /**
-     * Actualiza los datos de un estudiante existente.
-     */
     public boolean actualizarEstudiante(Estudiante e) {
         String sql = "UPDATE estudiantes SET codigo=?, nombres=?, apellidos=?, " +
                      "carrera=?, correo=?, telefono=? WHERE id_estudiante=?";
@@ -83,9 +71,6 @@ public class EstudianteDAO {
         }
     }
 
-    /**
-     * Elimina lógicamente un estudiante (cambia estado a FALSE).
-     */
     public boolean eliminarEstudiante(int idEstudiante) {
         String sql = "UPDATE estudiantes SET estado = FALSE WHERE id_estudiante = ?";
         try (Connection cn = ConexionBD.getConexion()) {
@@ -98,18 +83,17 @@ public class EstudianteDAO {
         }
     }
 
-    /**
-     * Busca estudiantes por nombre, apellido o código.
-     */
     public ArrayList<Estudiante> buscarEstudiantes(String criterio) {
         ArrayList<Estudiante> lista = new ArrayList<>();
         String sql = "SELECT id_estudiante, codigo, nombres, apellidos, " +
                      "carrera, correo, telefono, estado " +
                      "FROM estudiantes WHERE estado = TRUE AND " +
-                     "(LOWER(nombres) LIKE ? OR LOWER(apellidos) LIKE ? OR LOWER(codigo) LIKE ?)";
+                     "(LOWER(' ' || nombres) LIKE ? OR LOWER(' ' || apellidos) LIKE ? " +
+                     "OR LOWER(' ' || codigo) LIKE ?) " +
+                     "ORDER BY nombres, apellidos";
         try (Connection cn = ConexionBD.getConexion()) {
             PreparedStatement ps = cn.prepareStatement(sql);
-            String busqueda = "%" + criterio.toLowerCase() + "%";
+            String busqueda = "% " + criterio.trim().toLowerCase() + "%";
             ps.setString(1, busqueda);
             ps.setString(2, busqueda);
             ps.setString(3, busqueda);
@@ -132,9 +116,6 @@ public class EstudianteDAO {
         return lista;
     }
 
-    /**
-     * Busca un estudiante por su código único.
-     */
     public Estudiante buscarPorCodigo(String codigo) {
         String sql = "SELECT id_estudiante, codigo, nombres, apellidos, " +
                      "carrera, correo, telefono, estado " +
@@ -159,5 +140,16 @@ public class EstudianteDAO {
             System.out.println("Error al buscar por código: " + e.getMessage());
         }
         return null;
+    }
+    public boolean existeCodigo(String codigo, int excluirIdEstudiante) throws SQLException {
+        String sql = "SELECT 1 FROM estudiantes WHERE UPPER(codigo) = UPPER(?) AND id_estudiante <> ?";
+        try (Connection cn = ConexionBD.getConexion();
+             PreparedStatement ps = cn.prepareStatement(sql)) {
+            ps.setString(1, codigo);
+            ps.setInt(2, excluirIdEstudiante);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        }
     }
 }

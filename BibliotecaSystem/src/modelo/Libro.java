@@ -1,8 +1,5 @@
 package modelo;
 
-/**
- * Modelo que representa un libro del sistema.
- */
 public class Libro {
     private int idLibro;
     private String titulo;

@@ -6,14 +6,8 @@ import modelo.Categoria;
 import java.sql.*;
 import java.util.ArrayList;
 
-/**
- * DAO para operaciones de Categoria en la base de datos.
- */
 public class CategoriaDAO {
 
-    /**
-     * Obtiene todas las categorías de la base de datos.
-     */
     public ArrayList<Categoria> listarCategorias() {
         ArrayList<Categoria> lista = new ArrayList<>();
         String sql = "SELECT id_categoria, nombre FROM categorias ORDER BY nombre";

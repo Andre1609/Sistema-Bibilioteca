@@ -1,14 +1,11 @@
 package util;
 
-import modelo.Usuario;
 import estructuras.EstructurasDatos;
+import modelo.Usuario;
 
-/**
- * Clase utilitaria para mantener el usuario logueado durante la sesión.
- */
 public class SesionActual {
     private static Usuario usuarioActual = null;
-    private static EstructurasDatos estructuras = new EstructurasDatos();
+    private static final EstructurasDatos estructuras = new EstructurasDatos();
 
     public static void setUsuario(Usuario u) { usuarioActual = u; }
     public static Usuario getUsuario() { return usuarioActual; }
@@ -17,6 +14,10 @@ public class SesionActual {
     public static String getRolActual() {
         if (usuarioActual != null) return usuarioActual.getRol().getNombre();
         return "";
+    }
+
+    public static boolean esAdministrador() {
+        return getRolActual().toUpperCase().contains("ADMIN");
     }
 
     public static EstructurasDatos getEstructuras() {

@@ -14,9 +14,6 @@ import java.awt.*;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 
-/**
- * Pantalla principal del rol Estudiante.
- */
 public class VistaEstudiante extends JPanel {
 
     private static final long serialVersionUID = 1L;
@@ -32,14 +29,10 @@ public class VistaEstudiante extends JPanel {
         initComponents();
     }
 
-    /**
-     * Inicializa y configura los componentes de la pantalla.
-     */
     private void initComponents() {
         setLayout(new BorderLayout());
         setBackground(new Color(40, 40, 40));
 
-        // ── Panel superior: botones de navegación ──
         JPanel panelBotones = new JPanel(new FlowLayout(FlowLayout.CENTER, 15, 10));
         panelBotones.setBackground(new Color(30, 30, 30));
         panelBotones.setBorder(BorderFactory.createTitledBorder(
@@ -62,12 +55,11 @@ public class VistaEstudiante extends JPanel {
 
         add(panelBotones, BorderLayout.NORTH);
 
-        // ── Panel central: contenido dinámico ──
         panelContenido = new JPanel(new BorderLayout());
         panelContenido.setBackground(new Color(40, 40, 40));
 
         JLabel lblBienvenida = new JLabel(
-            "Bienvenido, " + SesionActual.getUsuario().getUsuario().toUpperCase(),
+            "Bienvenido, " + SesionActual.getUsuario().getNombreMostrar(),
             SwingConstants.CENTER
         );
         lblBienvenida.setForeground(Color.WHITE);
@@ -76,9 +68,6 @@ public class VistaEstudiante extends JPanel {
 
         add(panelContenido, BorderLayout.CENTER);
     }
-    /**
-     * Muestra el catálogo de libros disponibles con opción de solicitar préstamo.
-     */
     private void mostrarCatalogo() {
         panelContenido.removeAll();
 
@@ -106,7 +95,6 @@ public class VistaEstudiante extends JPanel {
         JScrollPane scroll = new JScrollPane(tabla);
         scroll.getViewport().setBackground(new Color(50, 50, 50));
 
-        // Botón solicitar préstamo
         JButton btnSolicitar = boton("SOLICITAR PRÉSTAMO", new Color(0, 128, 0));
         btnSolicitar.addActionListener(e -> {
             int fila = tabla.getSelectedRow();
@@ -116,49 +104,27 @@ public class VistaEstudiante extends JPanel {
             }
             int idLibro = (int) modelo.getValueAt(fila, 0);
             String tituloLibro = (String) modelo.getValueAt(fila, 1);
-            int stock = (int) modelo.getValueAt(fila, 5);
-
-            if (stock <= 0) {
-                JOptionPane.showMessageDialog(panelContenido, "No hay ejemplares disponibles.");
-                return;
-            }
-
             int confirm = JOptionPane.showConfirmDialog(panelContenido,
                 "¿Desea solicitar el préstamo del libro?\n" + tituloLibro,
                 "Confirmar Préstamo", JOptionPane.YES_NO_OPTION);
-
-            if (confirm == JOptionPane.YES_OPTION) {
-                int idEstudiante = SesionActual.getUsuario().getIdEstudiante();
-                if (idEstudiante == 0) {
-                    JOptionPane.showMessageDialog(panelContenido,
-                        "Tu usuario no está vinculado a un estudiante.\nContacta al administrador.");
-                    return;
-                }
-
-                java.sql.Date fechaHoy = java.sql.Date.valueOf(java.time.LocalDate.now());
-                java.sql.Date fechaVenc = java.sql.Date.valueOf(java.time.LocalDate.now().plusDays(7));
-
-                modelo.Prestamo p = new modelo.Prestamo();
-                p.setFechaPrestamo(fechaHoy);
-                p.setFechaVencimiento(fechaVenc);
-                p.setIdUsuario(SesionActual.getUsuario().getIdUsuario());
-                p.setIdEstudiante(idEstudiante);
-
-                int idPrestamo = prestamoDAO.registrarPrestamo(p);
-                if (idPrestamo != -1) {
-                    prestamoDAO.registrarDetalle(idPrestamo, idLibro, 1);
-                    prestamoDAO.reducirStock(idLibro, 1);
-                    java.time.format.DateTimeFormatter fmt =
-                        java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
-                    JOptionPane.showMessageDialog(panelContenido,
-                        "Préstamo registrado correctamente.\n" +
-                        "Libro: " + tituloLibro + "\n" +
-                        "Fecha de devolución: " + fechaVenc.toLocalDate().format(fmt));
-                    mostrarCatalogo();
-                } else {
-                    JOptionPane.showMessageDialog(panelContenido, "Error al registrar el préstamo.");
-                }
+            if (confirm != JOptionPane.YES_OPTION) {
+                return;
             }
+            controlador.Resultado<java.time.LocalDate> resultado = new controlador.PrestamoController().solicitar(
+                SesionActual.getUsuario().getIdUsuario(),
+                SesionActual.getUsuario().getIdEstudiante(),
+                idLibro
+            );
+            if (!resultado.exitoso()) {
+                JOptionPane.showMessageDialog(panelContenido, resultado.mensaje(),
+                    "Préstamo no permitido", JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+            java.time.format.DateTimeFormatter fmt = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
+            JOptionPane.showMessageDialog(panelContenido,
+                resultado.mensaje() + "\nLibro: " + tituloLibro
+                + "\nFecha de devolución: " + resultado.dato().format(fmt));
+            mostrarCatalogo();
         });
 
         JLabel lblTitulo = new JLabel("Catálogo de Libros Disponibles", SwingConstants.CENTER);
@@ -177,10 +143,7 @@ public class VistaEstudiante extends JPanel {
         panelContenido.repaint();
     }
 
-    /**
-     * Muestra los préstamos del estudiante logueado con fecha de devolución.
-     */
-    private void mostrarMisPrestamos() {
+    	private void mostrarMisPrestamos() {
         panelContenido.removeAll();
 
         int idEstudiante = SesionActual.getUsuario().getIdEstudiante();
@@ -243,9 +206,6 @@ public class VistaEstudiante extends JPanel {
         panelContenido.repaint();
     }
 
-    /**
-     * Muestra las multas del estudiante logueado.
-     */
     private void mostrarMisMultas() {
         panelContenido.removeAll();
 
@@ -284,7 +244,6 @@ public class VistaEstudiante extends JPanel {
                 });
             }
 
-            // Mostrar total pendiente
             JLabel lblTotal = new JLabel(
                 "Total pendiente de pago: S/. " + String.format("%.2f", totalPendiente),
                 SwingConstants.CENTER
@@ -313,9 +272,6 @@ public class VistaEstudiante extends JPanel {
         panelContenido.repaint();
     }
 
-    /**
-     * Crea una JTable estilizada con el modelo dado.
-     */
     private JTable crearTabla(DefaultTableModel modelo) {
         JTable tabla = new JTable(modelo);
         tabla.setBackground(new Color(50, 50, 50));

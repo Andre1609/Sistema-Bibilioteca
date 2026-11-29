@@ -10,9 +10,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 
-/**
- * Consulta las metricas y los vencimientos que necesita el panel principal.
- */
 public class ResumenBibliotecaDAO {
 
     public ResumenBiblioteca obtenerResumen() throws SQLException {

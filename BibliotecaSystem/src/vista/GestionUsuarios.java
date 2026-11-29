@@ -1,44 +1,42 @@
 package vista;
 
-import dao.UsuarioDAO;
-import dao.CategoriaDAO;
+import controlador.Resultado;
+import controlador.UsuarioController;
+import controlador.UsuarioController.DatosUsuario;
 import modelo.Rol;
 import modelo.Usuario;
+import util.SesionActual;
 
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
-import java.util.ArrayList;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.util.List;
 
-/**
- * Pantalla de gestión de usuarios con CRUD completo.
- */
 public class GestionUsuarios extends JPanel {
-
     private static final long serialVersionUID = 1L;
-    private JTextField txtUsuario, txtContrasena, txtBuscar;
+
+    private JTextField txtUsuario;
+    private JPasswordField txtContrasena;
     private JComboBox<Rol> cmbRol;
     private JButton btnRegistrar, btnEditar, btnEliminar, btnLimpiar;
     private JTable tabla;
     private DefaultTableModel modeloTabla;
-    private UsuarioDAO usuarioDAO;
+    private final UsuarioController usuarioController = new UsuarioController();
+    private List<Usuario> usuarios = List.of();
     private int idUsuarioSeleccionado = -1;
 
     public GestionUsuarios() {
-        usuarioDAO = new UsuarioDAO();
         initComponents();
         cargarRoles();
         cargarTabla();
     }
 
-    /**
-     * Inicializa y configura los componentes de la pantalla.
-     */
     private void initComponents() {
         setLayout(new BorderLayout());
         setBackground(new Color(40, 40, 40));
 
-        // ── Panel superior: formulario ──
         JPanel panelForm = new JPanel(new GridBagLayout());
         panelForm.setBackground(new Color(30, 30, 30));
         panelForm.setBorder(BorderFactory.createTitledBorder(
@@ -51,31 +49,36 @@ public class GestionUsuarios extends JPanel {
         g.insets = new Insets(5, 10, 5, 10);
         g.anchor = GridBagConstraints.WEST;
 
-        // Fila 0 - Usuario
         g.gridx = 0; g.gridy = 0;
         panelForm.add(label("USUARIO:"), g);
         g.gridx = 1;
         txtUsuario = campo(200);
         panelForm.add(txtUsuario, g);
 
-        // Fila 0 - Contraseña
         g.gridx = 2;
         panelForm.add(label("CONTRASEÑA:"), g);
         g.gridx = 3;
-        txtContrasena = campo(200);
+        txtContrasena = new JPasswordField();
+        txtContrasena.setPreferredSize(new Dimension(200, 25));
         panelForm.add(txtContrasena, g);
 
-        // Fila 1 - Rol
         g.gridx = 0; g.gridy = 1;
         panelForm.add(label("ROL:"), g);
         g.gridx = 1;
         cmbRol = new JComboBox<>();
         cmbRol.setPreferredSize(new Dimension(200, 25));
-        cmbRol.setBackground(Color.BLACK);
-        cmbRol.setForeground(Color.WHITE);
         panelForm.add(cmbRol, g);
 
-        // Fila 2 - Botones
+        g.gridx = 2;
+        g.gridwidth = 2;
+        JLabel ayuda = new JLabel(
+            "<html>Al editar, deje la contraseña vacía para conservarla.<br>"
+            + "Clic derecho sobre un usuario para ver sus datos.</html>");
+        ayuda.setForeground(UITheme.MUTED);
+        ayuda.setFont(UITheme.SMALL);
+        panelForm.add(ayuda, g);
+        g.gridwidth = 1;
+
         g.gridx = 0; g.gridy = 2;
         g.gridwidth = 4;
         g.anchor = GridBagConstraints.CENTER;
@@ -100,10 +103,14 @@ public class GestionUsuarios extends JPanel {
 
         add(panelForm, BorderLayout.NORTH);
 
-        // ── Panel inferior: tabla ──
-        String[] columnas = {"ID", "Usuario", "Contraseña", "Rol"};
+        String[] columnas = {"ID", "Usuario", "Rol"};
         modeloTabla = new DefaultTableModel(columnas, 0) {
-            public boolean isCellEditable(int r, int c) { return false; }
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public boolean isCellEditable(int fila, int columna) {
+                return false;
+            }
         };
 
         tabla = new JTable(modeloTabla);
@@ -114,10 +121,24 @@ public class GestionUsuarios extends JPanel {
         tabla.getTableHeader().setForeground(Color.WHITE);
         tabla.setSelectionBackground(new Color(70, 130, 180));
         tabla.setRowHeight(22);
-        tabla.getColumnModel().getColumn(0).setMaxWidth(40);
+        tabla.getColumnModel().getColumn(0).setMaxWidth(60);
 
         tabla.getSelectionModel().addListSelectionListener(e -> {
-            if (!e.getValueIsAdjusting()) cargarDatosDesdeTabla();
+            if (!e.getValueIsAdjusting()) {
+                cargarDatosDesdeTabla();
+            }
+        });
+
+        tabla.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent evento) {
+                mostrarDetalleSiCorresponde(evento);
+            }
+
+            @Override
+            public void mouseReleased(MouseEvent evento) {
+                mostrarDetalleSiCorresponde(evento);
+            }
         });
 
         JScrollPane scroll = new JScrollPane(tabla);
@@ -125,166 +146,156 @@ public class GestionUsuarios extends JPanel {
         add(scroll, BorderLayout.CENTER);
     }
 
-    /**
-     * Carga los roles en el JComboBox.
-     */
+    private void mostrarDetalleSiCorresponde(MouseEvent evento) {
+        if (!evento.isPopupTrigger()) {
+            return;
+        }
+        int fila = tabla.rowAtPoint(evento.getPoint());
+        if (fila < 0 || fila >= usuarios.size()) {
+            return;
+        }
+        tabla.setRowSelectionInterval(fila, fila);
+        if (!SesionActual.esAdministrador()) {
+            JOptionPane.showMessageDialog(this,
+                "Solo un administrador puede consultar los datos de acceso.",
+                "Acceso restringido", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        Usuario usuario = usuarios.get(fila);
+        new DialogoUsuario(
+            SwingUtilities.getWindowAncestor(this),
+            usuario,
+            usuarioController.estudianteVinculado(usuario.getIdUsuario()),
+            evento.getLocationOnScreen()
+        ).setVisible(true);
+    }
+
     private void cargarRoles() {
         cmbRol.removeAllItems();
-        String sql = "SELECT id_rol, nombre FROM roles ORDER BY nombre";
-        try (java.sql.Connection cn = conexion.ConexionBD.getConexion()) {
-            java.sql.PreparedStatement ps = cn.prepareStatement(sql);
-            java.sql.ResultSet rs = ps.executeQuery();
-            while (rs.next()) {
-                cmbRol.addItem(new Rol(rs.getInt("id_rol"), rs.getString("nombre")));
-            }
-        } catch (Exception e) {
-            System.out.println("Error al cargar roles: " + e.getMessage());
+        for (Rol rol : usuarioController.listarRoles()) {
+            cmbRol.addItem(rol);
         }
     }
 
-    /**
-     * Carga todos los usuarios en la tabla.
-     */
     private void cargarTabla() {
+        usuarios = usuarioController.listar();
+        idUsuarioSeleccionado = -1;
         modeloTabla.setRowCount(0);
-        ArrayList<Usuario> lista = usuarioDAO.listarUsuarios();
-        for (Usuario u : lista) {
-            modeloTabla.addRow(new Object[]{
-                u.getIdUsuario(),
-                u.getUsuario(),
-                u.getContrasena(),
-                u.getRol().getNombre(),
-            });
+        for (Usuario u : usuarios) {
+            modeloTabla.addRow(new Object[] {u.getIdUsuario(), u.getUsuario(), u.getRol().getNombre()});
         }
     }
 
-    /**
-     * Carga los datos del usuario seleccionado en el formulario.
-     */
     private void cargarDatosDesdeTabla() {
         int fila = tabla.getSelectedRow();
-        if (fila == -1) return;
-        idUsuarioSeleccionado = (int) modeloTabla.getValueAt(fila, 0);
-        txtUsuario.setText((String) modeloTabla.getValueAt(fila, 1));
-        txtContrasena.setText((String) modeloTabla.getValueAt(fila, 2));
-        String rolNombre = (String) modeloTabla.getValueAt(fila, 3);
+        if (fila < 0 || fila >= usuarios.size()) {
+            return;
+        }
+        Usuario usuario = usuarios.get(fila);
+        idUsuarioSeleccionado = usuario.getIdUsuario();
+        txtUsuario.setText(usuario.getUsuario());
+        txtContrasena.setText("");
         for (int i = 0; i < cmbRol.getItemCount(); i++) {
-            if (cmbRol.getItemAt(i).getNombre().equals(rolNombre)) {
+            if (cmbRol.getItemAt(i).getIdRol() == usuario.getRol().getIdRol()) {
                 cmbRol.setSelectedIndex(i);
                 break;
             }
         }
     }
 
-    /**
-     * Registra un nuevo usuario en la base de datos.
-     */
     private void registrarUsuario() {
-        if (!validarCampos()) return;
-        Rol rol = (Rol) cmbRol.getSelectedItem();
-        Usuario u = new Usuario(0, txtUsuario.getText().trim(),
-            txtContrasena.getText().trim(), rol, true, 0);
-        if (usuarioDAO.registrarUsuario(u)) {
-            JOptionPane.showMessageDialog(this, "Usuario registrado correctamente.");
-            limpiarFormulario();
-            cargarTabla();
-        } else {
-            JOptionPane.showMessageDialog(this, "Error al registrar. Verifique que el usuario no esté repetido.",
-                "Error", JOptionPane.ERROR_MESSAGE);
+        Resultado<Void> resultado = usuarioController.registrar(leerFormulario());
+        if (!resultado.exitoso()) {
+            avisar(resultado.mensaje());
+            return;
         }
+        JOptionPane.showMessageDialog(this, resultado.mensaje());
+        limpiarFormulario();
+        cargarTabla();
     }
-    
 
-    /**
-     * Edita el usuario seleccionado en la tabla.
-     */
     private void editarUsuario() {
         if (idUsuarioSeleccionado == -1) {
             JOptionPane.showMessageDialog(this, "Seleccione un usuario de la tabla.");
             return;
         }
-        if (!validarCampos()) return;
-        Rol rol = (Rol) cmbRol.getSelectedItem();
-        Usuario u = new Usuario(idUsuarioSeleccionado, txtUsuario.getText().trim(),
-            txtContrasena.getText().trim(), rol, true, 0);
-        if (usuarioDAO.actualizarUsuario(u)) {
-            JOptionPane.showMessageDialog(this, "Usuario actualizado correctamente.");
-            limpiarFormulario();
-            cargarTabla();
-        } else {
-            JOptionPane.showMessageDialog(this, "Error al actualizar.", "Error", JOptionPane.ERROR_MESSAGE);
+        Resultado<Void> resultado = usuarioController.editar(idUsuarioSeleccionado, leerFormulario());
+        if (!resultado.exitoso()) {
+            avisar(resultado.mensaje());
+            return;
         }
+        JOptionPane.showMessageDialog(this, resultado.mensaje());
+        limpiarFormulario();
+        cargarTabla();
     }
 
-    /**
-     * Elimina lógicamente el usuario seleccionado.
-     */
     private void eliminarUsuario() {
         if (idUsuarioSeleccionado == -1) {
             JOptionPane.showMessageDialog(this, "Seleccione un usuario de la tabla.");
             return;
         }
-        int confirm = JOptionPane.showConfirmDialog(this,
+        int confirmacion = JOptionPane.showConfirmDialog(this,
             "¿Desea eliminar este usuario?", "Confirmar", JOptionPane.YES_NO_OPTION);
-        if (confirm == JOptionPane.YES_OPTION) {
-            if (usuarioDAO.eliminarUsuario(idUsuarioSeleccionado)) {
-                JOptionPane.showMessageDialog(this, "Usuario eliminado correctamente.");
-                limpiarFormulario();
-                cargarTabla();
-            } else {
-                JOptionPane.showMessageDialog(this, "Error al eliminar.", "Error", JOptionPane.ERROR_MESSAGE);
-            }
+        if (confirmacion != JOptionPane.YES_OPTION) {
+            return;
         }
+        Resultado<Void> resultado = usuarioController.eliminar(idUsuarioSeleccionado);
+        if (!resultado.exitoso()) {
+            avisar(resultado.mensaje());
+            return;
+        }
+        JOptionPane.showMessageDialog(this, resultado.mensaje());
+        limpiarFormulario();
+        cargarTabla();
     }
 
-    /**
-     * Valida que los campos obligatorios no estén vacíos.
-     */
-    private boolean validarCampos() {
-        if (txtUsuario.getText().trim().isEmpty() ||
-            txtContrasena.getText().trim().isEmpty()) {
-            JOptionPane.showMessageDialog(this, "Usuario y Contraseña son obligatorios.");
-            return false;
-        }
-        return true;
+    private DatosUsuario leerFormulario() {
+        return new DatosUsuario(
+            txtUsuario.getText(),
+            new String(txtContrasena.getPassword()),
+            (Rol) cmbRol.getSelectedItem()
+        );
     }
 
-    /**
-     * Limpia todos los campos del formulario.
-     */
     private void limpiarFormulario() {
         txtUsuario.setText("");
         txtContrasena.setText("");
-        cmbRol.setSelectedIndex(0);
+        if (cmbRol.getItemCount() > 0) {
+            cmbRol.setSelectedIndex(0);
+        }
         idUsuarioSeleccionado = -1;
         tabla.clearSelection();
     }
 
+    private void avisar(String mensaje) {
+        JOptionPane.showMessageDialog(this, mensaje, "No se pudo completar", JOptionPane.WARNING_MESSAGE);
+    }
+
     private JLabel label(String texto) {
-        JLabel l = new JLabel(texto);
-        l.setForeground(Color.WHITE);
-        l.setFont(new Font("Arial", Font.PLAIN, 12));
-        return l;
+        JLabel etiqueta = new JLabel(texto);
+        etiqueta.setForeground(Color.WHITE);
+        etiqueta.setFont(new Font("Arial", Font.PLAIN, 12));
+        return etiqueta;
     }
 
     private JTextField campo(int ancho) {
-        JTextField t = new JTextField();
-        t.setPreferredSize(new Dimension(ancho, 25));
-        t.setBackground(Color.BLACK);
-        t.setForeground(Color.WHITE);
-        t.setCaretColor(Color.WHITE);
-        t.setBorder(BorderFactory.createLineBorder(Color.GRAY));
-        return t;
+        JTextField campo = new JTextField();
+        campo.setPreferredSize(new Dimension(ancho, 25));
+        campo.setBackground(Color.BLACK);
+        campo.setForeground(Color.WHITE);
+        campo.setCaretColor(Color.WHITE);
+        campo.setBorder(BorderFactory.createLineBorder(Color.GRAY));
+        return campo;
     }
 
     private JButton boton(String texto, Color color) {
-        JButton b = new JButton(texto);
-        b.setBackground(color);
-        b.setForeground(Color.WHITE);
-        b.setFont(new Font("Arial", Font.BOLD, 12));
-        b.setBorder(BorderFactory.createLineBorder(color.darker()));
-        b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        b.setFocusPainted(false);
-        return b;
+        JButton boton = new JButton(texto);
+        boton.setBackground(color);
+        boton.setForeground(Color.WHITE);
+        boton.setFont(new Font("Arial", Font.BOLD, 12));
+        boton.setBorder(BorderFactory.createLineBorder(color.darker()));
+        boton.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        boton.setFocusPainted(false);
+        return boton;
     }
 }

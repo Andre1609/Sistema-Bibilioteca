@@ -2,9 +2,6 @@ package modelo;
 
 import java.sql.Date;
 
-/**
- * Modelo que representa un préstamo del sistema.
- */
 public class Prestamo {
     private int idPrestamo;
     private Date fechaPrestamo;

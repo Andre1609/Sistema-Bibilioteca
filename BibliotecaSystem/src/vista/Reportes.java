@@ -1,208 +1,235 @@
 package vista;
 
-import conexion.ConexionBD;
-import dao.PrestamoDAO;
-import modelo.Prestamo;
+import controlador.ReporteController;
+import controlador.Resultado;
+import reportes.FormatoExportacion;
+import reportes.TablaReporte;
+import reportes.TipoReporte;
 
-import javax.swing.*;
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JFileChooser;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTable;
+import javax.swing.SwingConstants;
+import javax.swing.SwingWorker;
+import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.table.DefaultTableModel;
-import java.awt.*;
-import java.sql.*;
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Cursor;
+import java.awt.Desktop;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutionException;
 
-/**
- * Pantalla de reportes del sistema.
- */
 public class Reportes extends JPanel {
-
     private static final long serialVersionUID = 1L;
-    private JTable tablaReporte;
-    private DefaultTableModel modeloTabla;
-    private JButton btnLibrosMasPrestados, btnPrestamosActivos, btnHistorial;
+    private static final DateTimeFormatter FECHA_HORA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+
+    private final ReporteController reporteController = new ReporteController();
+    private final DefaultTableModel modeloTabla = new DefaultTableModel() {
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        public boolean isCellEditable(int fila, int columna) {
+            return false;
+        }
+    };
+    private final List<JButton> botonesReporte = new ArrayList<>();
     private JLabel lblTitulo;
-    private PrestamoDAO prestamoDAO;
+    private JLabel lblEstado;
+    private JButton btnExportarCsv;
+    private JButton btnExportarPdf;
+    private TipoReporte tipoActual;
+    private TablaReporte reporteActual;
+    private SwingWorker<Resultado<TablaReporte>, Void> trabajo;
 
     public Reportes() {
-        prestamoDAO = new PrestamoDAO();
         initComponents();
+        cargar(TipoReporte.PRESTAMOS_ACTIVOS);
     }
 
-    /**
-     * Inicializa y configura los componentes de la pantalla.
-     */
     private void initComponents() {
         setLayout(new BorderLayout());
-        setBackground(new Color(40, 40, 40));
+        setBackground(UITheme.CANVAS);
 
-        // ── Panel superior: botones de reportes ──
-        JPanel panelBotones = new JPanel(new FlowLayout(FlowLayout.CENTER, 15, 10));
-        panelBotones.setBackground(new Color(30, 30, 30));
-        panelBotones.setBorder(BorderFactory.createTitledBorder(
-            BorderFactory.createLineBorder(Color.WHITE),
-            "Reportes",
-            0, 0, new Font("Arial", Font.BOLD, 13), Color.WHITE
-        ));
+        JPanel barra = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 12));
+        barra.setBackground(UITheme.SURFACE);
+        barra.setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, UITheme.BORDER));
+        for (TipoReporte tipo : TipoReporte.values()) {
+            if (!reporteController.puedeVer(tipo)) {
+                continue;
+            }
+            JButton boton = crearBoton(tipo.getTitulo(), UITheme.NAVY);
+            boton.addActionListener(e -> cargar(tipo));
+            botonesReporte.add(boton);
+            barra.add(boton);
+        }
+        btnExportarCsv = crearBoton("Exportar CSV", new Color(34, 112, 72));
+        btnExportarCsv.setEnabled(false);
+        btnExportarCsv.addActionListener(e -> exportar(FormatoExportacion.CSV));
+        btnExportarPdf = crearBoton("Exportar PDF", new Color(155, 48, 48));
+        btnExportarPdf.setEnabled(false);
+        btnExportarPdf.addActionListener(e -> exportar(FormatoExportacion.PDF));
+        barra.add(btnExportarCsv);
+        barra.add(btnExportarPdf);
+        add(barra, BorderLayout.NORTH);
 
-        btnLibrosMasPrestados = boton("LIBROS MÁS PRESTADOS", new Color(70, 130, 180));
-        btnPrestamosActivos   = boton("PRÉSTAMOS ACTIVOS", new Color(0, 128, 0));
-        btnHistorial          = boton("HISTORIAL GENERAL", new Color(184, 134, 11));
+        lblTitulo = new JLabel("Seleccione un reporte", SwingConstants.LEFT);
+        lblTitulo.setFont(UITheme.SUBHEADING);
+        lblTitulo.setForeground(UITheme.INK);
+        lblTitulo.setBorder(BorderFactory.createEmptyBorder(14, 16, 10, 16));
 
-        btnLibrosMasPrestados.addActionListener(e -> reporteLibrosMasPrestados());
-        btnPrestamosActivos.addActionListener(e -> reportePrestamosActivos());
-        btnHistorial.addActionListener(e -> reporteHistorial());
+        JTable tabla = new JTable(modeloTabla);
+        JScrollPane scroll = new JScrollPane(tabla);
+        scroll.getViewport().setBackground(UITheme.SURFACE);
+        scroll.setBorder(BorderFactory.createMatteBorder(1, 0, 1, 0, UITheme.BORDER));
 
-        panelBotones.add(btnLibrosMasPrestados);
-        panelBotones.add(btnPrestamosActivos);
-        panelBotones.add(btnHistorial);
+        lblEstado = new JLabel(" ");
+        lblEstado.setFont(UITheme.SMALL);
+        lblEstado.setForeground(UITheme.MUTED);
+        lblEstado.setBorder(BorderFactory.createEmptyBorder(8, 16, 8, 16));
 
-        add(panelBotones, BorderLayout.NORTH);
+        JPanel centro = new JPanel(new BorderLayout());
+        centro.setBackground(UITheme.CANVAS);
+        centro.add(lblTitulo, BorderLayout.NORTH);
+        centro.add(scroll, BorderLayout.CENTER);
+        centro.add(lblEstado, BorderLayout.SOUTH);
+        add(centro, BorderLayout.CENTER);
+    }
 
-        // ── Panel central: título + tabla ──
-        JPanel panelCentral = new JPanel(new BorderLayout());
-        panelCentral.setBackground(new Color(40, 40, 40));
+    private void cargar(TipoReporte tipo) {
+        if (trabajo != null && !trabajo.isDone()) {
+            return;
+        }
+        tipoActual = tipo;
+        habilitarBotones(false);
+        lblEstado.setText("Generando reporte...");
+        trabajo = new SwingWorker<Resultado<TablaReporte>, Void>() {
+            @Override
+            protected Resultado<TablaReporte> doInBackground() {
+                return reporteController.generar(tipo);
+            }
 
-        lblTitulo = new JLabel("Seleccione un reporte", SwingConstants.CENTER);
-        lblTitulo.setForeground(Color.WHITE);
-        lblTitulo.setFont(new Font("Arial", Font.BOLD, 16));
-        lblTitulo.setBorder(BorderFactory.createEmptyBorder(10, 0, 10, 0));
-        panelCentral.add(lblTitulo, BorderLayout.NORTH);
-
-        modeloTabla = new DefaultTableModel() {
-            public boolean isCellEditable(int r, int c) { return false; }
+            @Override
+            protected void done() {
+                try {
+                    mostrar(get());
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                } catch (ExecutionException e) {
+                    lblEstado.setText("No se pudo generar el reporte.");
+                } finally {
+                    habilitarBotones(true);
+                }
+            }
         };
-
-        tablaReporte = new JTable(modeloTabla);
-        tablaReporte.setBackground(new Color(50, 50, 50));
-        tablaReporte.setForeground(Color.WHITE);
-        tablaReporte.setGridColor(Color.DARK_GRAY);
-        tablaReporte.getTableHeader().setBackground(Color.BLACK);
-        tablaReporte.getTableHeader().setForeground(Color.WHITE);
-        tablaReporte.setSelectionBackground(new Color(70, 130, 180));
-        tablaReporte.setRowHeight(22);
-
-        JScrollPane scroll = new JScrollPane(tablaReporte);
-        scroll.getViewport().setBackground(new Color(50, 50, 50));
-        panelCentral.add(scroll, BorderLayout.CENTER);
-
-        add(panelCentral, BorderLayout.CENTER);
+        trabajo.execute();
     }
 
-    /**
-     * Reporte de libros más prestados ordenados por cantidad.
-     */
-    private void reporteLibrosMasPrestados() {
-        lblTitulo.setText("Libros Más Prestados");
+    private void mostrar(Resultado<TablaReporte> resultado) {
+        if (!resultado.exitoso()) {
+            lblEstado.setText(resultado.mensaje().replace("\n", " "));
+            JOptionPane.showMessageDialog(this, resultado.mensaje(), "Reportes", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+        reporteActual = resultado.dato();
+        lblTitulo.setText(reporteActual.titulo());
         modeloTabla.setRowCount(0);
-        modeloTabla.setColumnIdentifiers(new String[]{
-            "Título", "Autor", "Categoría", "Total Préstamos"
-        });
+        modeloTabla.setColumnIdentifiers(reporteActual.columnas().toArray());
+        for (Object[] fila : reporteActual.filas()) {
+            modeloTabla.addRow(fila);
+        }
+        String nota = tipoActual == TipoReporte.AUDITORIA ? "  |  se muestran los 1000 más recientes" : "";
+        lblEstado.setText(reporteActual.filas().size() + " registro(s)  |  generado el "
+            + LocalDateTime.now().format(FECHA_HORA) + nota);
+    }
 
-        String sql = "SELECT l.titulo, l.autor, c.nombre AS categoria, " +
-                     "COUNT(dp.id_libro) AS total_prestamos " +
-                     "FROM detalle_prestamo dp " +
-                     "JOIN libros l ON dp.id_libro = l.id_libro " +
-                     "JOIN categorias c ON l.id_categoria = c.id_categoria " +
-                     "GROUP BY l.titulo, l.autor, c.nombre " +
-                     "ORDER BY total_prestamos DESC";
-        try (Connection cn = ConexionBD.getConexion()) {
-            PreparedStatement ps = cn.prepareStatement(sql);
-            ResultSet rs = ps.executeQuery();
-            while (rs.next()) {
-                modeloTabla.addRow(new Object[]{
-                    rs.getString("titulo"),
-                    rs.getString("autor"),
-                    rs.getString("categoria"),
-                    rs.getInt("total_prestamos")
-                });
+    private void exportar(FormatoExportacion formato) {
+        if (reporteActual == null) {
+            return;
+        }
+        JFileChooser selector = new JFileChooser();
+        selector.setDialogTitle("Exportar reporte (" + formato.name() + ")");
+        selector.setFileFilter(new FileNameExtensionFilter(formato.getDescripcion(), formato.getExtension()));
+        selector.setSelectedFile(new File(
+            tipoActual.getArchivo() + "-" + LocalDate.now() + "." + formato.getExtension()));
+        if (selector.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        Path destino = selector.getSelectedFile().toPath();
+        if (!destino.getFileName().toString().toLowerCase().endsWith("." + formato.getExtension())) {
+            destino = destino.resolveSibling(destino.getFileName() + "." + formato.getExtension());
+        }
+        if (Files.exists(destino)) {
+            int respuesta = JOptionPane.showConfirmDialog(this,
+                "El archivo ya existe. ¿Desea reemplazarlo?", "Exportar reporte",
+                JOptionPane.YES_NO_OPTION);
+            if (respuesta != JOptionPane.YES_OPTION) {
+                return;
             }
-        } catch (Exception e) {
-            System.out.println("Error en reporte libros: " + e.getMessage());
+        }
+        Resultado<Path> resultado = reporteController.exportar(reporteActual, destino, formato);
+        if (!resultado.exitoso()) {
+            JOptionPane.showMessageDialog(this, resultado.mensaje(), "Exportar reporte",
+                JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+        int abrir = JOptionPane.showConfirmDialog(this,
+            resultado.mensaje() + "\n" + resultado.dato() + "\n\n¿Desea abrir el archivo ahora?",
+            "Exportar reporte", JOptionPane.YES_NO_OPTION, JOptionPane.INFORMATION_MESSAGE);
+        if (abrir == JOptionPane.YES_OPTION) {
+            abrirArchivo(resultado.dato());
         }
     }
 
-    /**
-     * Reporte de préstamos activos actualmente.
-     */
-    private void reportePrestamosActivos() {
-        lblTitulo.setText("Préstamos Activos");
-        modeloTabla.setRowCount(0);
-        modeloTabla.setColumnIdentifiers(new String[]{
-            "ID", "Estudiante", "Código", "Libro", "Fecha Préstamo", "Fecha Vencimiento"
-        });
-
-        String sql = "SELECT p.id_prestamo, e.nombres || ' ' || e.apellidos AS estudiante, " +
-                     "e.codigo, l.titulo, p.fecha_prestamo, p.fecha_vencimiento " +
-                     "FROM prestamos p " +
-                     "JOIN estudiantes e ON p.id_estudiante = e.id_estudiante " +
-                     "JOIN detalle_prestamo dp ON p.id_prestamo = dp.id_prestamo " +
-                     "JOIN libros l ON dp.id_libro = l.id_libro " +
-                     "WHERE p.estado = 'ACTIVO' " +
-                     "ORDER BY p.fecha_vencimiento ASC";
-        try (Connection cn = ConexionBD.getConexion()) {
-            DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-            PreparedStatement ps = cn.prepareStatement(sql);
-            ResultSet rs = ps.executeQuery();
-            while (rs.next()) {
-                modeloTabla.addRow(new Object[]{
-                    rs.getInt("id_prestamo"),
-                    rs.getString("estudiante"),
-                    rs.getString("codigo"),
-                    rs.getString("titulo"),
-                    rs.getDate("fecha_prestamo").toLocalDate().format(fmt),
-                    rs.getDate("fecha_vencimiento").toLocalDate().format(fmt)
-                });
+    private void abrirArchivo(Path archivo) {
+        try {
+            if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
+                Desktop.getDesktop().open(archivo.toFile());
+                return;
             }
-        } catch (Exception e) {
-            System.out.println("Error en reporte activos: " + e.getMessage());
+        } catch (IOException e) {
+            JOptionPane.showMessageDialog(this, "No se pudo abrir el archivo.\nÁbralo desde su carpeta.",
+                "Exportar reporte", JOptionPane.WARNING_MESSAGE);
+            return;
         }
+        JOptionPane.showMessageDialog(this, "Este equipo no permite abrir archivos desde la aplicación.\n"
+            + "Ábralo desde su carpeta.", "Exportar reporte", JOptionPane.INFORMATION_MESSAGE);
     }
 
-    /**
-     * Reporte del historial completo de préstamos.
-     */
-    private void reporteHistorial() {
-        lblTitulo.setText("Historial General de Préstamos");
-        modeloTabla.setRowCount(0);
-        modeloTabla.setColumnIdentifiers(new String[]{
-            "ID", "Estudiante", "Código", "Libro", "Fecha Préstamo", "Fecha Vencimiento", "Estado"
-        });
-
-        String sql = "SELECT p.id_prestamo, e.nombres || ' ' || e.apellidos AS estudiante, " +
-                     "e.codigo, l.titulo, p.fecha_prestamo, p.fecha_vencimiento, p.estado " +
-                     "FROM prestamos p " +
-                     "JOIN estudiantes e ON p.id_estudiante = e.id_estudiante " +
-                     "JOIN detalle_prestamo dp ON p.id_prestamo = dp.id_prestamo " +
-                     "JOIN libros l ON dp.id_libro = l.id_libro " +
-                     "ORDER BY p.fecha_prestamo DESC";
-        try (Connection cn = ConexionBD.getConexion()) {
-            DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-            PreparedStatement ps = cn.prepareStatement(sql);
-            ResultSet rs = ps.executeQuery();
-            while (rs.next()) {
-                modeloTabla.addRow(new Object[]{
-                    rs.getInt("id_prestamo"),
-                    rs.getString("estudiante"),
-                    rs.getString("codigo"),
-                    rs.getString("titulo"),
-                    rs.getDate("fecha_prestamo").toLocalDate().format(fmt),
-                    rs.getDate("fecha_vencimiento").toLocalDate().format(fmt),
-                    rs.getString("estado")
-                });
-            }
-        } catch (Exception e) {
-            System.out.println("Error en reporte historial: " + e.getMessage());
+    private void habilitarBotones(boolean habilitado) {
+        for (JButton boton : botonesReporte) {
+            boton.setEnabled(habilitado);
         }
+        boolean puedeExportar = habilitado && reporteActual != null;
+        btnExportarCsv.setEnabled(puedeExportar);
+        btnExportarPdf.setEnabled(puedeExportar);
     }
 
-    private JButton boton(String texto, Color color) {
-        JButton b = new JButton(texto);
-        b.setBackground(color);
-        b.setForeground(Color.WHITE);
-        b.setFont(new Font("Arial", Font.BOLD, 12));
-        b.setBorder(BorderFactory.createLineBorder(color.darker()));
-        b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        b.setFocusPainted(false);
-        return b;
+    private JButton crearBoton(String texto, Color color) {
+        JButton boton = new JButton(texto);
+        boton.setBackground(color);
+        boton.setForeground(Color.WHITE);
+        boton.setOpaque(true);
+        boton.setContentAreaFilled(true);
+        boton.setFocusPainted(false);
+        boton.setFont(UITheme.SMALL.deriveFont(Font.BOLD));
+        boton.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        boton.setBorder(BorderFactory.createEmptyBorder(9, 16, 9, 16));
+        return boton;
     }
 }

@@ -1,8 +1,5 @@
 package modelo;
 
-/**
- * Modelo que representa un rol del sistema.
- */
 public class Rol {
     private int idRol;
     private String nombre;

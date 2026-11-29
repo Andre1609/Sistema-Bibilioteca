@@ -5,9 +5,6 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.logging.Logger;
 
-/**
- * Proveedor de conexiones a PostgreSQL.
- */
 public final class ConexionBD {
 
     private static final String URL_VARIABLE = "BIBLIOTECA_DB_URL";
@@ -18,9 +15,6 @@ public final class ConexionBD {
     private ConexionBD() {
     }
 
-    /**
-     * Abre una conexión nueva. El llamador debe cerrarla con try-with-resources.
-     */
     public static Connection getConexion() throws SQLException {
         return DriverManager.getConnection(
             requiredEnvironmentVariable(URL_VARIABLE),
@@ -37,9 +31,6 @@ public final class ConexionBD {
         return value;
     }
 
-    /**
-     * @deprecated Cada llamador debe cerrar su conexión directamente.
-     */
     @Deprecated
     public static void cerrarConexion() {
         LOGGER.warning("cerrarConexion() ya no cierra conexiones; cierre cada conexión en su llamador.");

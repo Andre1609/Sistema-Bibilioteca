@@ -1,8 +1,5 @@
 package modelo;
 
-/**
- * Modelo que representa un usuario del sistema.
- */
 public class Usuario {
     private int idUsuario;
     private String usuario;
@@ -10,7 +7,7 @@ public class Usuario {
     private Rol rol;
     private boolean estado;
     private int idEstudiante;
-    
+    private String nombreCompleto;
 
     public Usuario(int idUsuario, String usuario, String contrasena, Rol rol, boolean estado, int idEstudiante) {
         this.idUsuario = idUsuario;
@@ -34,4 +31,11 @@ public class Usuario {
     public void setContrasena(String contrasena) { this.contrasena = contrasena; }
     public void setRol(Rol rol) { this.rol = rol; }
     public void setEstado(boolean estado) { this.estado = estado; }
+    
+    public String getNombreCompleto() { return nombreCompleto; }
+    public void setNombreCompleto(String nombreCompleto) { this.nombreCompleto = nombreCompleto; }
+
+    public String getNombreMostrar() {
+        return nombreCompleto == null || nombreCompleto.isBlank() ? usuario : nombreCompleto;
+    }
 }

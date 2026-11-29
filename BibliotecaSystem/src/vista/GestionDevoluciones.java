@@ -11,9 +11,6 @@ import java.awt.*;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 
-/**
- * Pantalla exclusiva para registrar devoluciones de libros.
- */
 public class GestionDevoluciones extends JPanel {
 
     private static final long serialVersionUID = 1L;
@@ -28,14 +25,10 @@ public class GestionDevoluciones extends JPanel {
         cargarTabla();
     }
 
-    /**
-     * Inicializa y configura los componentes de la pantalla.
-     */
     private void initComponents() {
         setLayout(new BorderLayout());
         setBackground(new Color(40, 40, 40));
 
-        // ── Panel superior: título e instrucción ──
         JPanel panelTitulo = new JPanel(new BorderLayout());
         panelTitulo.setBackground(new Color(30, 30, 30));
         panelTitulo.setBorder(BorderFactory.createTitledBorder(
@@ -53,7 +46,6 @@ public class GestionDevoluciones extends JPanel {
         lblInstruccion.setBorder(BorderFactory.createEmptyBorder(10, 0, 10, 0));
         panelTitulo.add(lblInstruccion, BorderLayout.CENTER);
 
-        // Botones
         JPanel panelBotones = new JPanel(new FlowLayout(FlowLayout.CENTER, 15, 5));
         panelBotones.setBackground(new Color(30, 30, 30));
 
@@ -69,7 +61,6 @@ public class GestionDevoluciones extends JPanel {
 
         add(panelTitulo, BorderLayout.NORTH);
 
-        // ── Panel central: tabla préstamos activos ──
         String[] columnas = {"ID", "Estudiante", "Código", "Libro", "Fecha Préstamo", "Fecha Vencimiento", "Estado"};
         modeloTabla = new DefaultTableModel(columnas, 0) {
             public boolean isCellEditable(int r, int c) { return false; }
@@ -84,15 +75,13 @@ public class GestionDevoluciones extends JPanel {
         tablaPrestamos.setSelectionBackground(new Color(184, 134, 11));
         tablaPrestamos.setRowHeight(22);
         tablaPrestamos.getColumnModel().getColumn(0).setMaxWidth(40);
-
+        tablaPrestamos.getColumnModel().getColumn(6).setCellRenderer(new EstadoPrestamo.Renderer());
+        
         JScrollPane scroll = new JScrollPane(tablaPrestamos);
         scroll.getViewport().setBackground(new Color(50, 50, 50));
         add(scroll, BorderLayout.CENTER);
     }
 
-    /**
-     * Carga los préstamos activos con el libro asociado.
-     */
     private void cargarTabla() {
         modeloTabla.setRowCount(0);
         String sql = "SELECT p.id_prestamo, e.nombres || ' ' || e.apellidos AS estudiante, " +
@@ -115,7 +104,7 @@ public class GestionDevoluciones extends JPanel {
                     rs.getString("titulo"),
                     rs.getDate("fecha_prestamo").toLocalDate().format(fmt),
                     rs.getDate("fecha_vencimiento").toLocalDate().format(fmt),
-                    rs.getString("estado")
+                    EstadoPrestamo.describir(rs.getString("estado"), rs.getDate("fecha_vencimiento").toLocalDate())
                 });
             }
         } catch (Exception e) {
@@ -123,36 +112,28 @@ public class GestionDevoluciones extends JPanel {
         }
     }
 
-    /**
-     * Registra la devolución del préstamo seleccionado.
-     */
     private void registrarDevolucion() {
         int fila = tablaPrestamos.getSelectedRow();
         if (fila == -1) {
             JOptionPane.showMessageDialog(this, "Seleccione un préstamo de la tabla.");
             return;
         }
-
         int idPrestamo = (int) modeloTabla.getValueAt(fila, 0);
         String estudiante = (String) modeloTabla.getValueAt(fila, 1);
         String libro = (String) modeloTabla.getValueAt(fila, 3);
 
         int confirm = JOptionPane.showConfirmDialog(this,
-            "¿Confirmar devolución?\n" +
-            "Estudiante: " + estudiante + "\n" +
-            "Libro: " + libro,
+            "¿Confirmar devolución?\nEstudiante: " + estudiante + "\nLibro: " + libro,
             "Confirmar Devolución", JOptionPane.YES_NO_OPTION);
-
-        if (confirm == JOptionPane.YES_OPTION) {
-            int idLibro = prestamoDAO.obtenerIdLibroDePrestamo(idPrestamo);
-            if (prestamoDAO.registrarDevolucion(idPrestamo)) {
-                prestamoDAO.aumentarStock(idLibro, 1);
-                JOptionPane.showMessageDialog(this, "Devolución registrada correctamente.");
-                cargarTabla();
-            } else {
-                JOptionPane.showMessageDialog(this, "Error al registrar devolución.",
-                    "Error", JOptionPane.ERROR_MESSAGE);
-            }
+        if (confirm != JOptionPane.YES_OPTION) {
+            return;
+        }
+        controlador.Resultado<Void> resultado = new controlador.PrestamoController().devolver(idPrestamo);
+        if (resultado.exitoso()) {
+            JOptionPane.showMessageDialog(this, resultado.mensaje());
+            cargarTabla();
+        } else {
+            JOptionPane.showMessageDialog(this, resultado.mensaje(), "Error", JOptionPane.ERROR_MESSAGE);
         }
     }
 

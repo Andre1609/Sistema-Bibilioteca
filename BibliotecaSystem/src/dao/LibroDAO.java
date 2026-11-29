@@ -6,14 +6,8 @@ import modelo.Libro;
 import java.sql.*;
 import java.util.ArrayList;
 
-/**
- * DAO para operaciones CRUD de Libro en la base de datos.
- */
 public class LibroDAO {
 
-    /**
-     * Obtiene todos los libros activos de la base de datos.
-     */
     public ArrayList<Libro> listarLibros() {
         ArrayList<Libro> lista = new ArrayList<>();
         String sql = "SELECT l.id_libro, l.titulo, l.autor, l.isbn, l.editorial, " +
@@ -47,9 +41,6 @@ public class LibroDAO {
         return lista;
     }
 
-    /**
-     * Registra un nuevo libro en la base de datos.
-     */
     public boolean registrarLibro(Libro libro) {
         String sql = "INSERT INTO libros (titulo, autor, isbn, editorial, " +
                      "anio_publicacion, stock_total, stock_disponible, id_categoria, estado) " +
@@ -71,34 +62,6 @@ public class LibroDAO {
         }
     }
 
-    /**
-     * Actualiza los datos de un libro existente.
-     */
-    public boolean actualizarLibro(Libro libro) {
-        String sql = "UPDATE libros SET titulo=?, autor=?, isbn=?, editorial=?, " +
-                     "anio_publicacion=?, stock_total=?, stock_disponible=?, id_categoria=? " +
-                     "WHERE id_libro=?";
-        try (Connection cn = ConexionBD.getConexion()) {
-            PreparedStatement ps = cn.prepareStatement(sql);
-            ps.setString(1, libro.getTitulo());
-            ps.setString(2, libro.getAutor());
-            ps.setString(3, libro.getIsbn());
-            ps.setString(4, libro.getEditorial());
-            ps.setInt(5, libro.getAnioPublicacion());
-            ps.setInt(6, libro.getStockTotal());
-            ps.setInt(7, libro.getStockDisponible());
-            ps.setInt(8, libro.getIdCategoria());
-            ps.setInt(9, libro.getIdLibro());
-            return ps.executeUpdate() > 0;
-        } catch (Exception e) {
-            System.out.println("Error al actualizar libro: " + e.getMessage());
-            return false;
-        }
-    }
-
-    /**
-     * Elimina lógicamente un libro (cambia estado a FALSE).
-     */
     public boolean eliminarLibro(int idLibro) {
         String sql = "UPDATE libros SET estado = FALSE WHERE id_libro = ?";
         try (Connection cn = ConexionBD.getConexion()) {
@@ -111,9 +74,6 @@ public class LibroDAO {
         }
     }
 
-    /**
-     * Busca libros por título o autor.
-     */
     public ArrayList<Libro> buscarLibros(String criterio) {
         ArrayList<Libro> lista = new ArrayList<>();
         String sql = "SELECT l.id_libro, l.titulo, l.autor, l.isbn, l.editorial, " +
@@ -122,15 +82,16 @@ public class LibroDAO {
                      "FROM libros l " +
                      "JOIN categorias c ON l.id_categoria = c.id_categoria " +
                      "WHERE l.estado = TRUE AND " +
-                     "(LOWER(l.titulo) LIKE ? OR LOWER(l.autor) LIKE ?)";
+                     "(LOWER(' ' || l.titulo) LIKE ? OR LOWER(' ' || l.autor) LIKE ?) " +
+                     "ORDER BY l.titulo";
         try (Connection cn = ConexionBD.getConexion()) {
             PreparedStatement ps = cn.prepareStatement(sql);
-            String busqueda = "%" + criterio.toLowerCase() + "%";
+            String busqueda = "% " + criterio.trim().toLowerCase() + "%";
             ps.setString(1, busqueda);
             ps.setString(2, busqueda);
             ResultSet rs = ps.executeQuery();
             while (rs.next()) {
-                Libro l = new Libro(
+                lista.add(new Libro(
                     rs.getInt("id_libro"),
                     rs.getString("titulo"),
                     rs.getString("autor"),
@@ -142,12 +103,45 @@ public class LibroDAO {
                     rs.getInt("id_categoria"),
                     rs.getString("categoria"),
                     rs.getBoolean("estado")
-                );
-                lista.add(l);
+                ));
             }
         } catch (Exception e) {
             System.out.println("Error al buscar libros: " + e.getMessage());
         }
         return lista;
+    }
+    public boolean existeIsbn(String isbn, int excluirIdLibro) throws SQLException {
+        String sql = "SELECT 1 FROM libros " +
+                     "WHERE UPPER(REPLACE(REPLACE(isbn, '-', ''), ' ', '')) = ? AND id_libro <> ?";
+        try (Connection cn = ConexionBD.getConexion();
+             PreparedStatement ps = cn.prepareStatement(sql)) {
+            ps.setString(1, isbn.replace("-", "").replace(" ", "").toUpperCase());
+            ps.setInt(2, excluirIdLibro);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
+    public boolean actualizarConservandoStock(Libro libro) throws SQLException {
+        String sql = "UPDATE libros SET titulo = ?, autor = ?, isbn = ?, editorial = ?, " +
+                     "anio_publicacion = ?, " +
+                     "stock_disponible = stock_disponible + (? - stock_total), " +
+                     "stock_total = ?, id_categoria = ? " +
+                     "WHERE id_libro = ? AND stock_disponible + (? - stock_total) >= 0";
+        try (Connection cn = ConexionBD.getConexion();
+             PreparedStatement ps = cn.prepareStatement(sql)) {
+            ps.setString(1, libro.getTitulo());
+            ps.setString(2, libro.getAutor());
+            ps.setString(3, libro.getIsbn());
+            ps.setString(4, libro.getEditorial());
+            ps.setInt(5, libro.getAnioPublicacion());
+            ps.setInt(6, libro.getStockTotal());
+            ps.setInt(7, libro.getStockTotal());
+            ps.setInt(8, libro.getIdCategoria());
+            ps.setInt(9, libro.getIdLibro());
+            ps.setInt(10, libro.getStockTotal());
+            return ps.executeUpdate() > 0;
+        }
     }
 }
